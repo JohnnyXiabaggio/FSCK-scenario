@@ -1,0 +1,42 @@
+# fstab.example — On-demand FSCK fstab template
+#
+# Key change vs. legacy approach:
+#   REMOVE the "check" flag from fs_mgr_flags.
+#   DO NOT add fsck mount options here — repair is handled by smart_mount.sh
+#   on failure, not proactively on every boot.
+#
+# Format:
+#   <src>  <mnt_point>  <type>  <mnt_flags>  <fs_mgr_flags>
+#
+# fs_mgr_flags reference:
+#   wait          - wait for device to appear (keeps timeout, not fsck)
+#   recoverable   - if mount fails, skip rather than panic (critical for UX)
+#   formattable   - allow format if filesystem is completely unreadable
+#   latemount     - defer mount to late-init (keeps boot fast)
+#   slotselect    - A/B slot selection
+#
+# DELIBERATELY OMITTED flags:
+#   check         - forces fsck on every mount ← THIS IS WHAT WE REMOVE
+#   forcefdeorfbe - encryption (keep if needed for your platform)
+
+# ── System partitions (read-only, no fsck needed) ────────────────────────────
+/dev/block/by-name/system   /system   ext4   ro,barrier=1        wait,slotselect,avb=vbmeta,logical,first_stage_mount
+/dev/block/by-name/vendor   /vendor   ext4   ro,barrier=1        wait,slotselect,avb=vbmeta,logical,first_stage_mount
+/dev/block/by-name/product  /product  ext4   ro,barrier=1        wait,slotselect,avb,logical,first_stage_mount
+
+# ── Data partition — NO "check" flag ─────────────────────────────────────────
+# errors=remount-ro activates kernel's built-in auto-ro-remount on corruption
+# (covers Step 3: in-use corruption protection without hanging the system)
+/dev/block/by-name/userdata /data     ext4   noatime,nosuid,nodev,noauto_da_alloc,errors=remount-ro    wait,recoverable,formattable,latemount
+
+# ── Cache partition ───────────────────────────────────────────────────────────
+/dev/block/by-name/cache    /cache    ext4   noatime,nosuid,nodev,errors=remount-ro    wait,recoverable,formattable
+
+# ── Vendor data partition ────────────────────────────────────────────────────
+/dev/block/by-name/vendordata /mnt/vendor/data ext4 noatime,nosuid,nodev,errors=remount-ro   wait,recoverable,latemount
+
+# ── SD card / USB (handled dynamically by usb_hotplug_handler.sh via vold) ───
+# USB storage is NOT listed here — vold manages it via smart_mount.sh at runtime
+
+# ── tmpfs entries (no fsck, always in-memory) ────────────────────────────────
+tmpfs /tmp tmpfs nosuid,nodev,mode=0755 0 0

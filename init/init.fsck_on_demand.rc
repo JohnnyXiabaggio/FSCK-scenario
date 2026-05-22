@@ -1,0 +1,73 @@
+# init.fsck_on_demand.rc
+#
+# Android init service definitions for on-demand FSCK mount strategy.
+#
+# Include from your board-specific init.rc:
+#   import /vendor/etc/init/init.fsck_on_demand.rc
+#
+# Key design points:
+#   - System/data partitions attempt direct mount first (no check= in fstab)
+#   - smart_mount service runs only when triggered by mount failure
+#   - USB hotplug is driven by udev → usb_hotplug_handler.sh
+
+# ── service: smart_mount_trigger ─────────────────────────────────────────────
+# One-shot service invoked when a partition mount fails in early-init.
+# Set the property "vendor.storage.fsck.device" before starting.
+#
+# Example trigger from another rc:
+#   setprop vendor.storage.fsck.device /dev/block/sda1
+#   start smart_mount_trigger
+
+service smart_mount_trigger /vendor/bin/smart_mount.sh \
+    ${vendor.storage.fsck.device} \
+    ${vendor.storage.fsck.mountpoint:/mnt/vendor/data} \
+    ${vendor.storage.fsck.fstype:auto} \
+    ${vendor.storage.fsck.options:defaults}
+    class late_start
+    user root
+    group root system
+    oneshot
+    disabled
+
+# ── service: usb_storage_manager ─────────────────────────────────────────────
+# Persistent service replacing forced-FSCK USB handling.
+# Listens for udev events; actual logic is in usb_hotplug_handler.sh.
+
+service usb_storage_manager /vendor/bin/usb_storage_manager
+    class main
+    user root
+    group root system sdcard_rw
+    seclabel u:r:usb_storage_manager:s0
+    onrestart restart usb_storage_manager
+
+# ── property triggers ─────────────────────────────────────────────────────────
+
+# When vold or init sets this property after a failed mount, fire repair
+on property:vendor.storage.mount.failed=1
+    start smart_mount_trigger
+
+on property:vendor.storage.mount.failed=0
+    stop smart_mount_trigger
+
+# ── early-init storage mount (replaces fstab check= flag) ────────────────────
+# Mount data partition directly — NO fsck.  On failure the postinstall
+# or late_start stage will trigger smart_mount_trigger.
+
+on fs
+    mount_all /vendor/etc/fstab.${ro.hardware} --early
+
+on post-fs-data
+    # Guard: if /data mount failed, the directory won't be writable.
+    # In that case trigger on-demand repair.
+    exec_start check_data_mount
+
+service check_data_mount /vendor/bin/sh -c \
+    "test -w /data || setprop vendor.storage.mount.failed 1"
+    class late_start
+    user root
+    oneshot
+    disabled
+
+# Start it after post-fs-data
+on late-init
+    start check_data_mount
