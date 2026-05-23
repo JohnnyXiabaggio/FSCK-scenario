@@ -1,0 +1,10 @@
+# file_contexts — SELinux file labels for on-demand FSCK binaries
+#
+# Append these lines to:
+#   device/<oem>/<board>/sepolicy/vendor/file_contexts
+
+/vendor/bin/smart_mount            u:object_r:smart_mount_exec:s0
+/vendor/bin/fsck_repair            u:object_r:smart_mount_exec:s0
+/vendor/bin/usb_hotplug_handler    u:object_r:smart_mount_exec:s0
+/vendor/etc/init/init\.fsck_on_demand\.rc  u:object_r:vendor_configs_file:s0
+/vendor/etc/udev/rules\.d/99-usb-storage\.rules  u:object_r:vendor_configs_file:s0

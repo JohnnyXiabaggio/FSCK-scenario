@@ -1,0 +1,53 @@
+# smart_mount.te — SELinux type enforcement for on-demand FSCK services
+#
+# Place at: device/<oem>/<board>/sepolicy/vendor/smart_mount.te
+
+# ── Type declarations ─────────────────────────────────────────────────────────
+
+type smart_mount, domain;
+type smart_mount_exec, exec_type, vendor_file_type, file_type;
+
+# ── Domain transition from init ───────────────────────────────────────────────
+
+init_daemon_domain(smart_mount)
+# Allows 'init' to fork-exec smart_mount_exec and transition to smart_mount domain
+
+# ── Block device access (read partition, run fsck) ────────────────────────────
+
+allow smart_mount block_device:blk_file { open read write ioctl getattr };
+allow smart_mount sd_device:blk_file    { open read write ioctl getattr };
+
+# ── Filesystem operations (mount / umount) ────────────────────────────────────
+
+allow smart_mount self:capability { sys_admin dac_override dac_read_search };
+allow smart_mount labeledfs:filesystem { mount unmount remount };
+
+# ── Execute fsck binaries ─────────────────────────────────────────────────────
+
+# Allow executing other vendor binaries (fsck.ext4, fsck.vfat, etc.)
+allow smart_mount vendor_file:file { read execute open getattr };
+allow smart_mount vendor_file:lnk_file read;
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+allow smart_mount log_device:chr_file { open read write };
+allow smart_mount logd_socket:sock_file write;
+
+# ── Temporary files (/tmp, /run) ──────────────────────────────────────────────
+
+allow smart_mount tmp_file:file { create read write unlink open getattr };
+allow smart_mount var_lock_t:file  { create read write lock unlink open getattr };
+allow smart_mount var_log_t:file   { create read write append open getattr };
+
+# ── Process management (timeout, fork, exec) ──────────────────────────────────
+
+allow smart_mount self:process { fork signal sigkill };
+
+# ── Property access ───────────────────────────────────────────────────────────
+
+# Read board properties used by smart_mount
+get_prop(smart_mount, vendor_default_prop)
+get_prop(smart_mount, hwservicemanager_prop)
+
+# Set failure notification property
+set_prop(smart_mount, vendor_storage_prop)
